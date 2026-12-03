@@ -11,8 +11,9 @@ use std::path::Path;
 use std::str::FromStr;
 use std::sync::Mutex;
 
-/// Version of this build, shown on the About page.
-pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// Version of this build, shown on the About page: the workspace's, and
+/// the fork's own revision of it where the build was given one.
+pub const VERSION: &str = env!("SKYWARD_VERSION");
 
 const CPU: &str = "/sys/devices/system/cpu";
 const POWER_SUPPLY: &str = "/sys/class/power_supply";

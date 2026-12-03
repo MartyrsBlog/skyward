@@ -69,6 +69,29 @@ struct Message {
     message: String,
 }
 
+/// A version as a release tags it, or as a build carries it: the project's
+/// three numbers, which may end in a prerelease, and a fork's own revision
+/// of the release it builds on as a fourth, such as `0.5.1.1`. A fork
+/// numbers its own builds so that they stay apart from the releases the
+/// project publishes, and so that a phone on one is offered the next.
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct Versioned {
+    base: semver::Version,
+    revision: u64,
+}
+
+fn version_of(text: &str) -> Result<Versioned> {
+    let (base, revision) = match text.rsplit_once('.') {
+        // A fourth number, after three: the fork's revision of that release.
+        Some((head, tail)) if head.split('.').count() == 3 && !tail.is_empty() && tail.bytes().all(|b| b.is_ascii_digit()) => {
+            (head, tail.parse::<u64>().with_context(|| format!("{text} has a revision that is not a number"))?)
+        }
+        // Anything else is the project's own, prerelease and all.
+        _ => (text, 0),
+    };
+    Ok(Versioned { base: semver::Version::parse(base).with_context(|| format!("{text} is not a version"))?, revision })
+}
+
 /// The newest release that `answer`, GitHub's answer at [`LATEST`], tells
 /// of, and its zip for the phone `codename` names, as the build of version
 /// `running` sees it.
@@ -76,8 +99,8 @@ pub fn newest(answer: &str, codename: &str, running: &str) -> Result<Newest> {
     let release: Release = serde_json::from_str(answer).context("read GitHub's answer")?;
     let tag = release.tag_name;
     let version = tag.strip_prefix('v').with_context(|| format!("the newest release is tagged {tag}, which is not v and a version"))?;
-    let newest = semver::Version::parse(version).with_context(|| format!("the newest release is tagged {tag}"))?;
-    let this = semver::Version::parse(running).with_context(|| format!("this build's version is {running}"))?;
+    let newest = version_of(version).with_context(|| format!("the newest release is tagged {tag}"))?;
+    let this = version_of(running).with_context(|| format!("this build's version is {running}"))?;
     // Each zip is named skyward-, the tag, the phone's codename, and the
     // stock build the image is made on.
     let start = format!("skyward-{tag}-{codename}-");
@@ -219,6 +242,19 @@ mod tests {
         assert!(!newest(ANSWERED_013, "ishtar", "0.2.0").unwrap().newer, "a build ahead of every release");
         assert!(newest(ANSWERED_013, "ishtar", "0.1.3-rc.1").unwrap().newer, "a build before the release it led to");
         assert!(newest(ANSWERED_013, "ishtar", "0.1").is_err(), "a version this build cannot have");
+    }
+
+    #[test]
+    fn a_forks_revision_of_a_release_sits_above_it_and_below_the_next() {
+        assert!(!newest(ANSWERED_013, "ishtar", "0.1.3.0").unwrap().newer, "its own revision 0 is the release");
+        assert!(newest(ANSWERED_013, "ishtar", "0.1.2.9").unwrap().newer, "a revision of an older release is still older");
+        let answered_014 = ANSWERED_013.replace("v0.1.3", "v0.1.4");
+        assert!(newest(&answered_014, "ishtar", "0.1.3.4").unwrap().newer, "a revision of the release before it");
+        assert!(!newest(&answered_014, "ishtar", "0.1.4").unwrap().newer, "the release itself");
+        assert_eq!(newest(&answered_014.replace("v0.1.4", "v0.1.4.2"), "ishtar", "0.1.4.1").unwrap().version, "0.1.4.2");
+        assert!(!newest(&answered_014.replace("v0.1.4", "v0.1.4.1"), "ishtar", "0.1.4.2").unwrap().newer, "a revision ahead of it");
+        assert!(version_of("0.1.3.1.2").is_err(), "more than four numbers");
+        assert!(version_of("0.1.3.x").is_err(), "a revision that is not a number");
     }
 
     #[test]

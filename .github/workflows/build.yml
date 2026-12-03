@@ -30,7 +30,9 @@ jobs:
   # version built into it, which is what it holds against the newest
   # release's tag when it looks for an update: a tag naming another
   # version than the one built would have every phone find an update in
-  # the very build it runs. Such a tag publishes nothing.
+  # the very build it runs. Such a tag publishes nothing. A fork's own
+  # revision of a release is the fourth number, such as v0.5.1.1, which is
+  # what the build inside carries as its version.
   tag:
     name: Check that the tag names the version built
     if: github.ref_type == 'tag'
@@ -40,10 +42,13 @@ jobs:
       - name: Hold the tag against the workspace's version
         run: |
           version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')
-          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
-            echo "::error::the tag is $GITHUB_REF_NAME, and the workspace builds version $version"
-            exit 1
-          fi
+          case "$GITHUB_REF_NAME" in
+            "v$version" | "v$version".[0-9]*) ;;
+            *)
+              echo "::error::the tag is $GITHUB_REF_NAME, and the workspace builds version $version, which a tag names either alone or with a revision after it"
+              exit 1
+              ;;
+          esac
 
   check:
     name: Lint and test
@@ -63,6 +68,18 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
+      # A fork numbers its own builds of a release with a fourth number, and
+      # that number goes into the binary as part of its version, so that the
+      # phone holds the build it runs against the tag it came from.
+      - name: Take the revision the tag names, where it names one
+        run: |
+          revision=""
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            case "$GITHUB_REF_NAME" in
+              v*.*.*.*) revision="${GITHUB_REF_NAME##*.}" ;;
+            esac
+          fi
+          echo "SKYWARD_REVISION=$revision" >> "$GITHUB_ENV"
       - uses: ./.github/actions/setup
       - name: Build the recovery service for the phone
         run: cargo ndk -t arm64-v8a --platform 30 build --locked --release -p skyward

@@ -139,6 +139,11 @@ pub struct Wlan {
     /// holds none of the higher 5 GHz channels a router here sits on.
     #[serde(default)]
     pub country: Option<String>,
+    /// What is written when the WLAN is turned off, such as what tells a
+    /// platform driver to stop the chip. A driver keyed on such a file keeps
+    /// the chip running otherwise, and it carries on into the next boot.
+    #[serde(default)]
+    pub release: Vec<Write>,
 }
 
 /// A value written to a file, such as a switch in sysfs.

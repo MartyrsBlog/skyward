@@ -383,6 +383,20 @@ impl Station {
         if let Some(mut r) = self.running.take() {
             end(&mut r.child, Some(&r.control));
         }
+        // What the driver keys the chip's power on goes back to what the
+        // phone's own system leaves it at, before the interface goes down:
+        // a driver still told the chip may run leaves it powered into the
+        // next boot, and the next bring-up starts from a chip already up.
+        for w in &self.cfg.release {
+            match fs::write(&w.path, &w.value) {
+                Ok(()) => {
+                    let _ = skyward_sys::kmsg(&format!("wrote {} to {} as the WLAN turned off", w.value, w.path));
+                }
+                Err(e) => {
+                    let _ = skyward_sys::kmsg(&format!("{} was not written as the WLAN turned off: {e}", w.path));
+                }
+            }
+        }
         if let Err(e) = iface::set_up(&self.cfg.interface, false) {
             let _ = skyward_sys::kmsg(&format!("{e:#}"));
         }

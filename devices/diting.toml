@@ -134,6 +134,9 @@ prewarm = true
 # world-safe channels, which hold none of the higher 5 GHz ones a router
 # here sits on, so a network on one of those is never reached.
 country = "CN"
+# 关掉 WLAN 时把门铃写回去：cnss2 以 fs_ready 为开关，留着 1 会让芯片带着
+# 电跑进下一次开机，下一次 bring-up 就不是从冷态开始。
+release = [{ path = "/sys/kernel/cnss/fs_ready", value = "0" }]
 
 # The update server the stock updater of the Chinese system asks.
 [update]
